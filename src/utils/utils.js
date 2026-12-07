@@ -72,13 +72,13 @@ async function getSettingsMenu(client) {
     )
     .addComponents(
         new client.discord.MessageButton()
-            .setCustomId('addBanRole')
+            .setCustomId('addRole')
             .setLabel('Add Ban Role')
             .setStyle('SUCCESS')
     )
     .addComponents(
         new client.discord.MessageButton()
-            .setCustomId('removeBanRole')
+            .setCustomId('removeRole')
             .setLabel('Remove Ban Role')
             .setStyle('DANGER')
     )
