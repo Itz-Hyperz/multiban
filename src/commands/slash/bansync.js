@@ -1,37 +1,85 @@
 exports.run = async function(client, con, interaction, data) {
-    let userid = await interaction.options.getString('userid');
-    let reason = await interaction.options.getString('reason');
-    let proof = await interaction.options.getString('proof');
+    const userid = interaction.options.getString('userid');
+    const reason = interaction.options.getString('reason') || 'No reason provided';
 
-    let user = await client.users.fetch(userid);
-    if(!user) return interaction.reply({ content: "User Id does not exist...", ephemeral: true }).catch(e => {});
+    // Basic validation
+    if (isNaN(userid)) {
+        return interaction.reply({ content: 'Invalid User ID.', ephemeral: true });
+    }
 
-    if(userid == interaction.user.id) return interaction.reply({ content: "You cannot ban yourself...", ephemeral: true }).catch(e => {});
+    if (userid === interaction.user.id) {
+        return interaction.reply({ content: 'You cannot ban yourself.', ephemeral: true });
+    }
 
-    await con.query(`SELECT * FROM staff WHERE userid="${interaction.user.id}"`, async function(err, row) {
-        if(err) throw err;
-        if(!row[0]) return interaction.reply({ content: "You are not staff on this database.", ephemeral: true }).catch(e => {});
-        let validProof;
-        if(proof.includes('http')) {
-            if(proof.includes('jpg') || proof.includes('png') || proof.includes('jpeg') || proof.includes('gif') || proof.includes('webp')) {
-                validProof = true;
-            } else {
-                validProof = false;
-            }
-        } else {
-            validProof = false;
+    let targetUser;
+    try {
+        targetUser = await client.users.fetch(userid);
+    } catch {
+        return interaction.reply({ content: 'User ID does not exist.', ephemeral: true });
+    }
+
+    // Get owner's synced data
+    con.query(`SELECT * FROM syncedowners WHERE ownerid = ?`, [interaction.user.id], async (err, rows) => {
+        if (err) throw err;
+
+        if (!rows[0]) {
+            return interaction.reply({ content: 'You have no synced guilds. Use `/settings` first.', ephemeral: true });
         }
-        if(!validProof) return interaction.reply({ content: "Invalid proof provided, must be a `URL` ending with: `png`, `jpg`, `jpeg`, `gif`, `webp`.", ephemeral: true }).catch(e => {});
-        let ban = await client.utils.addBan(client, con, userid, reason, proof, interaction.user.id);
-        if(!ban) return interaction.reply({ content: "Failed to ban user.", ephemeral: true }).catch(e => {});
-        await interaction.reply({ content: "User has been banned.", ephemeral: true }).catch(e => {});
-    });
 
+        const guildList = JSON.parse(rows[0].guildids || '[]');
+        const roleList = JSON.parse(rows[0].roleids || '[]');
+
+        // Permission check: Must be the owner OR have a synced ban role
+        const isOwner = interaction.user.id === interaction.guild.ownerId;
+        const hasBanRole = interaction.member.roles.cache.some(role => roleList.includes(role.id));
+
+        if (!isOwner && !hasBanRole && !client.config.botOwners.includes(interaction.user.id)) {
+            return interaction.reply({ content: 'You do not have permission to use this command.', ephemeral: true });
+        }
+
+        if (guildList.length === 0) {
+            return interaction.reply({ content: 'You have no synced guilds.', ephemeral: true });
+        }
+
+        await interaction.reply({ content: `Banning **${targetUser.tag}** across ${guildList.length} synced guilds...`, ephemeral: true });
+
+        const sleep = ms => new Promise(r => setTimeout(r, ms));
+        let success = 0;
+        let failed = 0;
+
+        for (const g of guildList) {
+            const guild = client.guilds.cache.get(g.id);
+            if (!guild) {
+                failed++;
+                continue;
+            }
+
+            try {
+                await guild.members.ban(userid, {
+                    reason: `${reason} | Synced by ${interaction.user.tag}`
+                });
+                success++;
+            } catch (e) {
+                failed++;
+                if (client.config.debugmode) {
+                    console.log(`Failed to ban in ${guild.name}:`, e.message);
+                }
+            }
+
+            // Rate limit protection
+            await sleep(1500);
+        }
+
+        await interaction.followUp({
+            content: `Finished.\n✅ Banned in: **${success}** guilds\n❌ Failed in: **${failed}** guilds`,
+            ephemeral: true
+        }).catch(() => {});
+    });
 };
 
 exports.info = {
     name: 'bansync',
-    description: 'Ban a user in the database.',
+    description: 'Ban a user across all of your synced guilds.',
     options: [
         {
             name: 'userid',
@@ -41,15 +89,9 @@ exports.info = {
         },
         {
             name: 'reason',
-            description: 'The reason to ban this user in the database.',
-            required: true,
-            type: 'STRING'
-        },
-        {
-            name: 'proof',
-            description: 'An image link providing proof of this reason.',
-            required: true,
+            description: 'The reason for the ban.',
+            required: false,
             type: 'STRING'
         }
     ]
-}
+};
