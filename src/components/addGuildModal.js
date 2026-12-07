@@ -6,7 +6,7 @@ module.exports = async function(client, con, interaction, data) {
     await con.query(`SELECT * FROM syncedowners WHERE ownerid="${interaction.user.id}" AND guildids LIKE '%${guildId}%'`, async (err, row) => {
         if(err) throw err;
         if(row[0]) return interaction.reply({ content: 'This guild is already synced. Please contact support if you believe this is an error.', ephemeral: true }).catch(e => {});
-        let guild = await client.guilds.cache.get(guildId).catch(e => {});
+        let guild = await client.guilds.cache.get(guildId);
         if(!guild) return interaction.reply({ content: 'Unable to find a guild with that ID. Please make sure the bot is in the guild you are trying to sync.', ephemeral: true }).catch(e => {});
         con.query(`SELECT * FROM syncedowners WHERE ownerid="${interaction.user.id}"`, async (err, row) => {
             if(err) throw err;
