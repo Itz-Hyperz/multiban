@@ -13,7 +13,6 @@ module.exports = async function(client, con, guild) {
         let welcomeEmbed = new client.discord.MessageEmbed()
         .setColor(client.config.themeColor || '#FFFFFF')
         .setTitle('Thanks for the Invitation!')
-        .setURL(client.config.website.domain)
         .setThumbnail(client.user.avatarURL({ dynamic: true }))
         .setDescription(`Hello there, I'm **${client.user.username}**, I link all of your servers together and allow you to ban users across all of them! You can view my commands by using \`/help\`. Only the owner of each server can sync with another server. All guilds are synchronized by 1 owner.`)
         await randomChannel.send({ embeds: [welcomeEmbed] }).catch(e => {});
